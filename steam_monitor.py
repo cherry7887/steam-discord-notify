@@ -44,14 +44,29 @@ def send_discord(name, game):
 
     data = json.dumps(message).encode("utf-8")
 
-  request = urllib.request.Request(
-    WEBHOOK_URL,
-    data=data,
-    headers={
-        "Content-Type": "application/json",
-        "User-Agent": "SteamMonitor/1.0"
-    }
-)
+    request = urllib.request.Request(
+        WEBHOOK_URL,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "SteamMonitor/1.0"
+        }
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response.read()
+        print("Discord notification sent.")
+
+    except urllib.error.HTTPError as e:
+        print("Discord Error:", e.code)
+        try:
+            error_body = e.read().decode("utf-8")
+            print("Discord response:", error_body)
+        except Exception:
+            pass
+        raise
+      
 
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
