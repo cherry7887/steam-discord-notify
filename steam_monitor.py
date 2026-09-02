@@ -2,6 +2,7 @@ import json
 import os
 import urllib.parse
 import urllib.request
+import urllib.error
 
 STEAM_ID = "76561199350191255"
 API_KEY = os.environ["STEAM_API_KEY"]
@@ -49,8 +50,19 @@ def send_discord(name, game):
         headers={"Content-Type": "application/json"}
     )
 
-    with urllib.request.urlopen(request, timeout=20) as response:
-        response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response.read()
+        print("Discord notification sent.")
+
+    except urllib.error.HTTPError as e:
+        print("Discord Error:", e.code)
+        try:
+            error_body = e.read().decode("utf-8")
+            print("Discord response:", error_body)
+        except Exception:
+            pass
+        raise
 
 
 def main():
@@ -75,12 +87,9 @@ def main():
     print("Previous:", previous_game)
     print("Current:", current_game)
 
-    # ゲームを新しく開始した場合だけ通知
     if current_game and current_game != previous_game:
         send_discord(current["name"], current_game)
-        print("Discord notification sent.")
 
-    # 現在の状態を保存
     with open(state_file, "w", encoding="utf-8") as f:
         json.dump(
             {"game": current_game},
