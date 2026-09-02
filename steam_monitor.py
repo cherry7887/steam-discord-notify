@@ -44,11 +44,14 @@ def send_discord(name, game):
 
     data = json.dumps(message).encode("utf-8")
 
-    request = urllib.request.Request(
-        WEBHOOK_URL,
-        data=data,
-        headers={"Content-Type": "application/json"}
-    )
+  request = urllib.request.Request(
+    WEBHOOK_URL,
+    data=data,
+    headers={
+        "Content-Type": "application/json",
+        "User-Agent": "SteamMonitor/1.0"
+    }
+)
 
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
