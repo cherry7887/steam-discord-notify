@@ -1,0 +1,145 @@
+name: VALORANT Match Monitor
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Check VALORANT match
+        env:
+          VAL_API_KEY: ${{ secrets.VAL_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          import urllib.request
+          import urllib.error
+
+          API_KEY = os.environ["VAL_API_KEY"]
+          WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
+
+          url = "https://api.henrikdev.xyz/valorant/v4/matches/ap/pc/BONBONBAKUDAN/noa?size=1"
+
+          req = urllib.request.Request(
+              url,
+              headers={
+                  "Authorization": API_KEY,
+                  "Accept": "*/*"
+              }
+          )
+
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  data = json.loads(response.read().decode())
+          except urllib.error.HTTPError as e:
+              print(f"HenrikDev API error: HTTP {e.code}")
+              raise
+
+          matches = data.get("data", [])
+
+          if not matches:
+              print("試合データがありません")
+              raise SystemExit(0)
+
+          match = matches[0]
+          metadata = match.get("metadata", {})
+          match_id = metadata.get("match_id")
+
+          if not match_id:
+              print("match_id が取得できませんでした")
+              raise SystemExit(1)
+
+          state_file = "valorant_state.json"
+
+          old_id = ""
+          if os.path.exists(state_file):
+              try:
+                  with open(state_file, "r", encoding="utf-8") as f:
+                      old_id = json.load(f).get("match_id", "")
+              except Exception:
+                  pass
+
+          # 初回は現在の試合を記録するだけ
+          if not old_id:
+              with open(state_file, "w", encoding="utf-8") as f:
+                  json.dump({"match_id": match_id}, f)
+              print("初回登録完了")
+              raise SystemExit(0)
+
+          # 新しい試合がなければ何もしない
+          if old_id == match_id:
+              print("新しい試合はありません")
+              raise SystemExit(0)
+
+          players = match.get("players", [])
+          target = None
+
+          for player in players:
+              if (
+                  player.get("name") == "BONBONBAKUDAN"
+                  and player.get("tag") == "noa"
+              ):
+                  target = player
+                  break
+
+          map_name = metadata.get("map", {}).get("name", "不明")
+          queue_name = metadata.get("queue", {}).get("name", "不明")
+
+          message = f"🎮 **VALORANT 新しい試合結果！**\n"
+          message += f"👤 BONBONBAKUDAN#noa\n"
+          message += f"🗺️ マップ：{map_name}\n"
+          message += f"🎯 モード：{queue_name}\n"
+
+          if target:
+              team = target.get("team_id", "不明")
+              stats = target.get("stats", {})
+
+              kills = stats.get("kills", 0)
+              deaths = stats.get("deaths", 0)
+              assists = stats.get("assists", 0)
+
+              message += f"⚔️ K/D/A：{kills}/{deaths}/{assists}\n"
+              message += f"🔵 チーム：{team}"
+
+          discord_data = json.dumps({
+              "content": message
+          }).encode("utf-8")
+
+          discord_req = urllib.request.Request(
+              WEBHOOK,
+              data=discord_data,
+              headers={
+                  "Content-Type": "application/json"
+              },
+              method="POST"
+          )
+
+          with urllib.request.urlopen(discord_req, timeout=30) as response:
+              print(f"Discord通知送信: HTTP {response.status}")
+
+          with open(state_file, "w", encoding="utf-8") as f:
+              json.dump({"match_id": match_id}, f)
+
+          PY
+
+      - name: Save state
+        run: |
+          if [ -f valorant_state.json ]; then
+            git config user.name "valorant-monitor"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add valorant_state.json
+            git diff --cached --quiet || git commit -m "Update Valorant match state"
+            git push
+          fi
