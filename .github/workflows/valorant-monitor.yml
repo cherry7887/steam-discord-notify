@@ -35,7 +35,7 @@ jobs:
           req = urllib.request.Request(
               url,
               headers={
-                  "Authorization": API_KEY,
+                  "Authorization": f"Bearer {API_KEY}",
                   "Accept": "*/*"
               }
           )
