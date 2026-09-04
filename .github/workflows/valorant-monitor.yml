@@ -30,12 +30,12 @@ jobs:
           API_KEY = os.environ["VAL_API_KEY"]
           WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
 
-          url = "https://api.henrikdev.xyz/valorant/v4/matches/ap/pc/BONBONBAKUDAN/noa?size=1"
+          url = "https://api.henrikdev.xyz/valorant/v1/version/ap"
 
           req = urllib.request.Request(
               url,
               headers={
-                  "Authorization": f"Bearer {API_KEY}",
+                  "Authorization": API_KEY,
                   "Accept": "*/*"
               }
           )
