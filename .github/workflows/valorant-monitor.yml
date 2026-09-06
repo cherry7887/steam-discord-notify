@@ -46,7 +46,7 @@ jobs:
           except urllib.error.HTTPError as e:
               body = e.read().decode("utf-8", errors="replace")
               print(f"HenrikDev API error: HTTP {e.code}")
-              print(body[:1000])
+              print(body)
               raise
 
           matches = data.get("data", [])
