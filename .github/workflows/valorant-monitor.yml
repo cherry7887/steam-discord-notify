@@ -28,7 +28,7 @@ jobs:
           import urllib.error
 
           API_KEY = os.environ["VAL_API_KEY"]
-          WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
+          WEBHOOK = os.environ["DISCORD_VALO"]
 
           url = "https://api.henrikdev.xyz/valorant/v4/matches/ap/pc/BONBONBAKUDAN/noa?size=1"
 
