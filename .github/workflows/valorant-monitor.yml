@@ -139,9 +139,15 @@ jobs:
               },
               method="POST"
           )
-
-          with urllib.request.urlopen(discord_req, timeout=30) as response:
-              print(f"Discord通知送信: HTTP {response.status}")
+          try:
+              with urllib.request.urlopen(discord_req, timeout=30) as response:
+                  print(f"Discord通知送信: HTTP {response.status}")
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", errors="replace")
+              print(f"Discord error: HTTP {e.code}")
+              print(body)
+              raise
+          
 
           with open(state_file, "w", encoding="utf-8") as f:
               json.dump({"match_id": match_id}, f)
