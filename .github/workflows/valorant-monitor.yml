@@ -64,9 +64,9 @@ jobs:
           metadata = match.get("metadata", {})
 
           match_id = (
-             match.get("match_id")
-             or metadata.get("match_id")
-             or metadata.get("matchId")
+              match.get("match_id")
+              or metadata.get("match_id")
+              or metadata.get("matchId")
           )
 
           if not match_id:
