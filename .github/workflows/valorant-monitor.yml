@@ -56,11 +56,23 @@ jobs:
               raise SystemExit(0)
 
           match = matches[0]
+
+          print("=== APIから取得したデータ ===")
+          print(json.dumps(match, ensure_ascii=False, indent=2)[:10000])
+          print("=== データここまで ===")
+
           metadata = match.get("metadata", {})
-          match_id = metadata.get("match_id")
+
+          match_id = (
+             match.get("match_id")
+             or metadata.get("match_id")
+             or metadata.get("matchId")
+          )
 
           if not match_id:
               print("match_id が取得できませんでした")
+              print("取得したキー:", list(match.keys()))
+              print("metadataのキー:", list(metadata.keys()))
               raise SystemExit(1)
 
           state_file = "valorant_state.json"
