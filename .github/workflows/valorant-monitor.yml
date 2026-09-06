@@ -19,7 +19,7 @@ jobs:
       - name: Check VALORANT match
         env:
           VAL_API_KEY: ${{ secrets.VAL_API_KEY }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_VALO: ${{ secrets.DISCORD_VALO }}
         run: |
           python3 <<'PY'
           import json
