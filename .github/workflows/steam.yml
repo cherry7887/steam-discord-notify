@@ -5,6 +5,13 @@ on:
     - cron: "7,12,17,22,27,32,37,42,47,52,57 * * * *"
   workflow_dispatch:
 
+concurrency:
+  group: steam-monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
 jobs:
   monitor:
     runs-on: ubuntu-latest
