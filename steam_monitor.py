@@ -68,19 +68,7 @@ def send_discord(name, game):
         raise
       
 
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            response.read()
-        print("Discord notification sent.")
-
-    except urllib.error.HTTPError as e:
-        print("Discord Error:", e.code)
-        try:
-            error_body = e.read().decode("utf-8")
-            print("Discord response:", error_body)
-        except Exception:
-            pass
-        raise
+    
 
 
 def main():
