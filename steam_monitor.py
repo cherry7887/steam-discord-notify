@@ -37,12 +37,10 @@ def get_status():
     }
 
 
-def send_discord(name, game):
-    message = {
-        "content": f"🎮 **{name}さんがゲームを開始しました！**\n🎮 {game}"
-    }
-
-    data = json.dumps(message).encode("utf-8")
+def send_discord(message):
+    data = json.dumps({
+        "content": message
+    }).encode("utf-8")
 
     request = urllib.request.Request(
         WEBHOOK_URL,
@@ -66,9 +64,6 @@ def send_discord(name, game):
         except Exception:
             pass
         raise
-      
-
-    
 
 
 def main():
@@ -79,6 +74,7 @@ def main():
         return
 
     current_game = current.get("game")
+    name = current["name"]
 
     state_file = "state.json"
 
@@ -93,8 +89,27 @@ def main():
     print("Previous:", previous_game)
     print("Current:", current_game)
 
-    if current_game and current_game != previous_game:
-        send_discord(current["name"], current_game)
+    # ゲームを開始した
+    if current_game and not previous_game:
+        send_discord(
+            f"🎮 **{name}さんがゲームを開始しました！**\n🎮 {current_game}"
+        )
+
+    # ゲームを終了した
+    elif previous_game and not current_game:
+        send_discord(
+            f"🛑 **{name}さんがゲームを終了しました！**\n🎮 {previous_game}"
+        )
+
+    # 別のゲームに切り替えた
+    elif current_game and previous_game and current_game != previous_game:
+        send_discord(
+            f"🛑 **{name}さんがゲームを終了しました！**\n🎮 {previous_game}"
+        )
+
+        send_discord(
+            f"🎮 **{name}さんがゲームを開始しました！**\n🎮 {current_game}"
+        )
 
     with open(state_file, "w", encoding="utf-8") as f:
         json.dump(
