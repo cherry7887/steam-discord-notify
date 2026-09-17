@@ -2,7 +2,14 @@ name: Steam Friend Monitor
 
 on:
   schedule:
-    - cron: "7,12,17,22,27,32,37,42,47,52,57 * * * *"
+    # 日本時間 10:00〜18:45
+    - cron: "0,15,30,45 10-18 * * *"
+      timezone: "Asia/Tokyo"
+
+    # 日本時間 19:00
+    - cron: "0 19 * * *"
+      timezone: "Asia/Tokyo"
+
   workflow_dispatch:
 
 concurrency:
