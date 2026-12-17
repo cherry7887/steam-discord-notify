@@ -1,9 +1,14 @@
+
 name: VALORANT Match Monitor
 
 on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+
+concurrency:
+  group: valorant-monitor
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -14,7 +19,9 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check VALORANT match
         env:
@@ -24,143 +31,204 @@ jobs:
           python3 <<'PY'
           import json
           import os
+          import urllib.parse
           import urllib.request
           import urllib.error
 
-          API_KEY = os.environ["VAL_API_KEY"]
-          WEBHOOK = os.environ["DISCORD_VALO"]
+          NAME = "BONBONBAKUDAN"
+          TAG = "noa"
+          STATE_FILE = "valorant_state.json"
 
-          url = "https://api.henrikdev.xyz/valorant/v4/matches/ap/pc/BONBONBAKUDAN/noa?size=1"
+          API_KEY = os.environ.get("VAL_API_KEY")
+          WEBHOOK = os.environ.get("DISCORD_VALO")
 
-          req = urllib.request.Request(
+          if not API_KEY:
+              raise RuntimeError("VAL_API_KEY がGitHub Secretsにありません")
+
+          if not WEBHOOK:
+              raise RuntimeError("DISCORD_VALO がGitHub Secretsにありません")
+
+          name = urllib.parse.quote(NAME, safe="")
+          tag = urllib.parse.quote(TAG, safe="")
+
+          url = (
+              f"https://api.henrikdev.xyz/valorant/v4/matches/"
+              f"ap/pc/{name}/{tag}?size=10"
+          )
+
+          request = urllib.request.Request(
               url,
               headers={
                   "Authorization": API_KEY,
-                  "Accept": "*/*"
+                  "Accept": "application/json"
               }
           )
 
           try:
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  data = json.loads(response.read().decode())
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  result = json.loads(response.read().decode("utf-8"))
           except urllib.error.HTTPError as e:
-              body = e.read().decode("utf-8", errors="replace")
-              print(f"HenrikDev API error: HTTP {e.code}")
-              print(body)
+              print("API HTTP Error:", e.code)
+              print(e.read().decode("utf-8", errors="replace"))
               raise
 
-          matches = data.get("data", [])
+          matches = result.get("data") or []
+
+          print("取得した試合数:", len(matches))
 
           if not matches:
               print("試合データがありません")
               raise SystemExit(0)
 
-          match = matches[0]
+          def get_match_id(match):
+              metadata = match.get("metadata") or {}
+              return metadata.get("match_id") or match.get("match_id")
 
-          print("=== APIから取得したデータ ===")
-          print(json.dumps(match, ensure_ascii=False, indent=2)[:10000])
-          print("=== データここまで ===")
+          def load_state():
+              if not os.path.exists(STATE_FILE):
+                  return None
+              with open(STATE_FILE, "r", encoding="utf-8") as f:
+                  return json.load(f).get("match_id")
 
-          metadata = match.get("metadata", {})
-
-          match_id = (
-              match.get("match_id")
-              or metadata.get("match_id")
-              or metadata.get("matchId")
-          )
-
-          if not match_id:
-              print("match_id が取得できませんでした")
-              print("取得したキー:", list(match.keys()))
-              print("metadataのキー:", list(metadata.keys()))
-              raise SystemExit(1)
-
-          state_file = "valorant_state.json"
-
-          old_id = ""
-          if os.path.exists(state_file):
-              try:
-                  with open(state_file, "r", encoding="utf-8") as f:
-                      old_id = json.load(f).get("match_id", "")
-              except Exception:
-                  pass
-
-          # 初回は現在の試合を記録するだけ
-          if not old_id:
-              with open(state_file, "w", encoding="utf-8") as f:
+          def save_state(match_id):
+              with open(STATE_FILE, "w", encoding="utf-8") as f:
                   json.dump({"match_id": match_id}, f)
-              print("初回登録完了")
+
+          def send_discord(message):
+              body = json.dumps({"content": message}).encode("utf-8")
+              req = urllib.request.Request(
+                  WEBHOOK,
+                  data=body,
+                  headers={"Content-Type": "application/json"},
+                  method="POST"
+              )
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  print("Discord送信成功:", response.status)
+
+          def make_message(match, player):
+              metadata = match.get("metadata") or {}
+              stats = player.get("stats") or {}
+
+              map_data = metadata.get("map") or {}
+              queue_data = metadata.get("queue") or {}
+              agent_data = player.get("agent") or {}
+
+              lines = [
+                  "🎮 **VALORANT 試合結果が更新されました！**",
+                  f"👤 {NAME}#{TAG}",
+                  f"🗺️ マップ：{map_data.get('name', '不明')}",
+                  f"🎯 モード：{queue_data.get('name', '不明')}",
+                  f"🧑‍🚀 エージェント：{agent_data.get('name', '不明')}",
+                  (
+                      f"⚔️ K/D/A：{stats.get('kills', 0)}/"
+                      f"{stats.get('deaths', 0)}/"
+                      f"{stats.get('assists', 0)}"
+                  )
+              ]
+
+              team_id = player.get("team_id")
+              teams = match.get("teams") or {}
+
+              if isinstance(teams, dict) and team_id:
+                  team_data = teams.get(str(team_id).lower()) or {}
+                  if isinstance(team_data, dict):
+                      won = team_data.get("won")
+                      if isinstance(won, bool):
+                          lines.append(
+                              "🏆 結果：" + ("勝利" if won else "敗北")
+                          )
+
+                      rounds = team_data.get("rounds")
+                      if isinstance(rounds, dict):
+                          won_rounds = rounds.get("won")
+                          lost_rounds = rounds.get("lost")
+                          if won_rounds is not None and lost_rounds is not None:
+                              lines.append(
+                                  f"📊 スコア：{won_rounds} - {lost_rounds}"
+                              )
+
+              return "\n".join(lines)
+
+          previous_id = load_state()
+
+          # 初回は現在の最新試合を記録する
+          if previous_id is None:
+              latest_id = get_match_id(matches[0])
+              if not latest_id:
+                  raise RuntimeError("最新試合のmatch_idがありません")
+              save_state(latest_id)
+              print("初回登録完了。次の新しい試合から通知します。")
               raise SystemExit(0)
 
-          # 新しい試合がなければ何もしない
-          if old_id == match_id:
-              print("新しい試合はありません")
-              raise SystemExit(0)
+          # 前回の試合より新しい試合を抽出
+          new_matches = []
 
-          players = match.get("players", [])
-          target = None
+          for match in matches:
+              metadata = match.get("metadata") or {}
+              match_id = get_match_id(match)
 
-          for player in players:
-              if (
-                  player.get("name") == "BONBONBAKUDAN"
-                  and player.get("tag") == "noa"
-              ):
-                  target = player
+              if not match_id:
+                  continue
+
+              if match_id == previous_id:
                   break
 
-          map_name = metadata.get("map", {}).get("name", "不明")
-          queue_name = metadata.get("queue", {}).get("name", "不明")
+              if metadata.get("is_completed") is False:
+                  continue
 
-          message = f"🎮 **VALORANT 新しい試合結果！**\n"
-          message += f"👤 BONBONBAKUDAN#noa\n"
-          message += f"🗺️ マップ：{map_name}\n"
-          message += f"🎯 モード：{queue_name}\n"
+              new_matches.append(match)
 
-          if target:
-              team = target.get("team_id", "不明")
-              stats = target.get("stats", {})
+          if not new_matches:
+              print("新しい試合結果はありません")
+              raise SystemExit(0)
 
-              kills = stats.get("kills", 0)
-              deaths = stats.get("deaths", 0)
-              assists = stats.get("assists", 0)
+          # 古い試合から順番に通知
+          new_matches.reverse()
 
-              message += f"⚔️ K/D/A：{kills}/{deaths}/{assists}\n"
-              message += f"🔵 チーム：{team}"
+          for match in new_matches:
+              metadata = match.get("metadata") or {}
+              match_id = get_match_id(match)
 
-          discord_data = json.dumps({
-              "content": message
-          }).encode("utf-8")
+              players = match.get("players") or []
 
-          discord_req = urllib.request.Request(
-              WEBHOOK,
-              data=discord_data,
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "VALORANT-Match-Monitor/1.0"
-              },
-              method="POST"
-          )
-          try:
-              with urllib.request.urlopen(discord_req, timeout=30) as response:
-                  print(f"Discord通知送信: HTTP {response.status}")
-          except urllib.error.HTTPError as e:
-              body = e.read().decode("utf-8", errors="replace")
-              print(f"Discord error: HTTP {e.code}")
-              print(body)
-              raise
-          
+              player = next(
+                  (
+                      p for p in players
+                      if p.get("name", "").casefold() == NAME.casefold()
+                      and p.get("tag", "").casefold() == TAG.casefold()
+                  ),
+                  None
+              )
 
-          with open(state_file, "w", encoding="utf-8") as f:
-              json.dump({"match_id": match_id}, f)
+              if player is None:
+                  raise RuntimeError(
+                      "対象プレイヤーが試合データに見つかりません"
+                  )
 
+              message = make_message(match, player)
+
+              print("新しい試合:", match_id)
+              send_discord(message)
+
+              # 通知成功後にだけ保存
+              save_state(match_id)
+
+          print("すべての新しい試合の通知が完了しました")
           PY
 
       - name: Save state
         run: |
-          if [ -f valorant_state.json ]; then
-            git config user.name "valorant-monitor"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add valorant_state.json
-            git diff --cached --quiet || git commit -m "Update Valorant match state"
-            git push
+          git config user.name "valorant-monitor"
+          git config user.email "valorant-monitor@users.noreply.github.com"
+
+          git add valorant_state.json
+
+          if git diff --cached --quiet; then
+            echo "No state changes."
+            exit 0
           fi
+
+          git commit -m "Update Valorant match state"
+
+          git pull --rebase origin main
+          git push origin HEAD:main
