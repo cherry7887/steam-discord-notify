@@ -32,20 +32,17 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python steam_monitor.py
 
+
+
       - name: Save state
         run: |
           git config user.name "steam-monitor"
           git config user.email "steam-monitor@users.noreply.github.com"
-
           git add state.json
-
           if git diff --cached --quiet; then
             echo "No state changes."
             exit 0
           fi
-
           git commit -m "Update Steam state"
-
           git pull --rebase origin main
-
           git push origin HEAD:main
