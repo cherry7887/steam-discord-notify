@@ -118,13 +118,30 @@ def send_discord(message):
     request = urllib.request.Request(
         WEBHOOK_URL,
         data=data,
-        headers={"Content-Type": "application/json"}
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "SteamDiscordNotify/1.0"
+        }
     )
 
-    with urllib.request.urlopen(request, timeout=20) as response:
-        response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response.read()
 
-    print("Discord notification sent.")
+        print("Discord notification sent.")
+        return True
+
+    except urllib.error.HTTPError as e:
+        error_body = e.read().decode("utf-8", errors="replace")
+
+        print("Discord HTTP Error:", e.code)
+        print("Discord response:", error_body)
+
+        raise
+
+    except Exception as e:
+        print("Discord connection error:", repr(e))
+        raise
 
 
 def main():
@@ -143,9 +160,15 @@ def main():
             with open(STATE_FILE, "r", encoding="utf-8") as f:
                 previous = json.load(f)
         except Exception:
-            previous = {"game": None, "friends_same_game": []}
+            previous = {
+                "game": None,
+                "friends_same_game": []
+            }
     else:
-        previous = {"game": None, "friends_same_game": []}
+        previous = {
+            "game": None,
+            "friends_same_game": []
+        }
 
     previous_game = previous.get("game")
     previous_friends = previous.get("friends_same_game", [])
@@ -215,6 +238,7 @@ def main():
                 )
 
             current_friends = friends
+
         else:
             print("Friend list unavailable. Keeping previous friend state.")
             current_friends = previous_friends
