@@ -118,10 +118,10 @@ def send_discord(message):
     request = urllib.request.Request(
         WEBHOOK_URL,
         data=data,
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": "SteamDiscordNotify/1.0"
-        }
+    headers={
+    "Content-Type": "application/json",
+    "User-Agent": "SteamMonitor/1.0",
+    }
     )
 
     try:
